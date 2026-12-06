@@ -1,5 +1,5 @@
 (defsystem "avro-protocol"
-  :version "0.1.0"
+  :version "0.1.3"
   :description "CLOS Avro binary encode/decode for cl-stack (writer schema required); implements serdes-protocol :avro"
   :author "egao1980"
   :license "MIT"
