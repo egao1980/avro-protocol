@@ -4,7 +4,7 @@ CLOS **Avro** binary encode/decode for [cl-stack](https://github.com/egao1980/cl
 
 `schema-protocol-avro` implements [`schema-protocol`](https://github.com/egao1980/schema-protocol) `:avro` (`defschema` ↔ Avro JSON schema tree).
 
-OCI **0.1.3** — `ghcr.io/egao1980/cl-systems/avro-protocol:0.1.3` · `schema-protocol-avro:0.1.2`. No own avro-protocol 0.1.1/0.1.2: those tags hold old schema-protocol-avro images.
+OCI **0.1.3** — `ghcr.io/egao1980/cl-systems/avro-protocol:0.1.3` · `schema-protocol-avro:0.1.3` (carries avro-protocol 0.1.3). No own avro-protocol 0.1.1/0.1.2: those tags hold old schema-protocol-avro images.
 
 ```lisp
 (asdf:load-system "avro-protocol")   ; nick stack-avro; registers :avro
