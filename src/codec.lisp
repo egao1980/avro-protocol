@@ -100,6 +100,55 @@
     (:record (or (hash-table-p value) (listp value) (typep value 'standard-object)))
     (:union (nth-value 1 (%union-branch schema value)))))
 
+(defun %default-octets (string size)
+  "Avro spec: a bytes/fixed default is a JSON string whose code points 0-255 are the bytes."
+  (unless (stringp string)
+    (error 'avro-schema-error :message "bytes/fixed default must be a JSON string"))
+  (when (and size (/= size (length string)))
+    (error 'avro-schema-error
+           :message (format nil "fixed default has ~D bytes, size is ~D" (length string) size)))
+  (map '(vector (unsigned-byte 8))
+       (lambda (c)
+         (let ((code (char-code c)))
+           (unless (< code 256)
+             (error 'avro-schema-error
+                    :message (format nil "bytes default code point U+~4,'0X is past 255" code)))
+           code))
+       string))
+
+(defun %default-datum (schema json)
+  "Lisp datum for JSON, the default of a field typed SCHEMA."
+  (ecase (avro-schema-kind schema)
+    ((:null :boolean :int :long :string :enum) json)
+    (:float (if (realp json) (float json 1.0f0) json))
+    (:double (if (realp json) (float json 1.0d0) json))
+    (:bytes (%default-octets json nil))
+    (:fixed (%default-octets json (avro-schema-size schema)))
+    (:array (map 'vector (lambda (v) (%default-datum (avro-schema-items schema) v))
+                 (if (listp json) (coerce json 'vector) json)))
+    (:map (let ((out (make-hash-table :test #'equal)))
+            (when (hash-table-p json)
+              (maphash (lambda (k v)
+                         (setf (gethash k out) (%default-datum (avro-schema-values schema) v)))
+                       json))
+            out))
+    (:record (let ((out (make-hash-table :test #'equal)))
+               (dolist (f (avro-schema-fields schema) out)
+                 (multiple-value-bind (v found) (if (hash-table-p json)
+                                                    (gethash (avro-field-name f) json)
+                                                    (values nil nil))
+                   (cond
+                     (found (setf (gethash (avro-field-name f) out)
+                                  (%default-datum (avro-field-type f) v)))
+                     ((avro-field-default-bound-p f)
+                      (setf (gethash (avro-field-name f) out) (%field-default f))))))))
+    ;; Avro spec: a union default matches the union's first branch.
+    (:union (%default-datum (first (avro-schema-branches schema)) json))))
+
+(defun %field-default (field)
+  "FIELD's default as a Lisp datum of its type."
+  (%default-datum (avro-field-type field) (avro-field-default field)))
+
 (defun encode-with-schema (schema value buf)
   (ecase (avro-schema-kind schema)
     (:null
@@ -168,7 +217,7 @@
          (declare (ignore found))
          (let ((v (if (and (null raw) (avro-field-default-bound-p field)
                            (not (%table-ref value (avro-field-name field))))
-                      (avro-field-default field)
+                      (%field-default field)
                       raw)))
            (encode-with-schema (avro-field-type field) v buf)))))
     (:union
@@ -337,7 +386,7 @@
                         (unless (nth-value 1 (gethash (avro-field-name rf) out))
                           (when (avro-field-default-bound-p rf)
                             (setf (gethash (avro-field-name rf) out)
-                                  (avro-field-default rf)))))
+                                  (%field-default rf)))))
                       out))
                    (:union
                     (let ((idx (%read-long rd))

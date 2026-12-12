@@ -146,14 +146,19 @@
      (error 'avro-schema-error
             :message (format nil "cannot parse Avro schema from ~S" (type-of source))))))
 
+(defun %read-schema-json (string)
+  "Decode schema JSON text with json-protocol; JSON errors become `avro-schema-error'."
+  (handler-case (json-protocol:decode string)
+    (json-protocol:json-error (e)
+      (error 'avro-schema-error
+             :message (format nil "bad schema JSON: ~A" e)))))
+
 (defun parse-schema (source)
   "Parse an Avro schema from a JSON string, hash-table, or already-compiled schema."
   (cond
     ((avro-schema-p source) source)
     ((stringp source)
-     (multiple-value-bind (json next) (parse-json source)
-       (declare (ignore next))
-       (%compile-schema json (make-hash-table :test #'equal) nil)))
+     (%compile-schema (%read-schema-json source) (make-hash-table :test #'equal) nil))
     (t
      (%compile-schema source (make-hash-table :test #'equal) nil))))
 
