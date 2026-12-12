@@ -1,0 +1,149 @@
+{
+ "generator": "tools/gen-avro-reference.py",
+ "reference": "fastavro 1.14.0",
+ "cases": [
+  {
+   "name": "string-default-surrogate-pair",
+   "writer": "{\"type\":\"record\",\"name\":\"U\",\"fields\":[{\"name\":\"id\",\"type\":\"int\"}]}",
+   "reader": "{\"type\":\"record\",\"name\":\"U\",\"fields\":[{\"name\":\"id\",\"type\":\"int\"},{\"name\":\"nick\",\"type\":\"string\",\"default\":\"\ud83d\ude00\"}]}",
+   "datum": {
+    "id": 3
+   },
+   "hex": "06",
+   "resolved_hex": "0608f09f9880"
+  },
+  {
+   "name": "string-default-escaped-pair",
+   "writer": "{\"type\":\"record\",\"name\":\"V\",\"fields\":[]}",
+   "reader": "{\"type\":\"record\",\"name\":\"V\",\"doc\":\"\\ud83d\\ude00\",\"fields\":[{\"name\":\"s\",\"type\":\"string\",\"default\":\"\\ud83d\\ude00 \\ud834\\udd1e\"}]}",
+   "datum": {},
+   "hex": "",
+   "resolved_hex": "12f09f988020f09d849e"
+  },
+  {
+   "name": "doc-surrogate-pair",
+   "writer": "{\"type\":\"record\",\"name\":\"D\",\"doc\":\"smile \ud83d\ude00\",\"fields\":[{\"name\":\"s\",\"type\":\"string\",\"doc\":\"clef \ud834\udd1e\"}]}",
+   "reader": null,
+   "datum": {
+    "s": "a\u00e9\u4e2d\ud83d\ude00\ud834\udd1e"
+   },
+   "hex": "1c61c3a9e4b8adf09f9880f09d849e",
+   "resolved_hex": "1c61c3a9e4b8adf09f9880f09d849e"
+  },
+  {
+   "name": "map-default-astral",
+   "writer": "{\"type\":\"record\",\"name\":\"M\",\"fields\":[]}",
+   "reader": "{\"type\":\"record\",\"name\":\"M\",\"fields\":[{\"name\":\"m\",\"type\":{\"type\":\"map\",\"values\":\"string\"},\"default\":{\"k\":\"\ud834\udd1e x\"}}]}",
+   "datum": {},
+   "hex": "",
+   "resolved_hex": "02026b0cf09d849e207800"
+  },
+  {
+   "name": "array-default-astral",
+   "writer": "{\"type\":\"record\",\"name\":\"A\",\"fields\":[]}",
+   "reader": "{\"type\":\"record\",\"name\":\"A\",\"fields\":[{\"name\":\"a\",\"type\":{\"type\":\"array\",\"items\":\"string\"},\"default\":[\"\ud83d\ude00\",\"\u00e9\",\"\"]}]}",
+   "datum": {},
+   "hex": "",
+   "resolved_hex": "0608f09f988004c3a90000"
+  },
+  {
+   "name": "string-default-escapes",
+   "writer": "{\"type\":\"record\",\"name\":\"E\",\"fields\":[]}",
+   "reader": "{\"type\":\"record\",\"name\":\"E\",\"fields\":[{\"name\":\"e\",\"type\":\"string\",\"default\":\"q\\\" b\\\\ s\\/ \\b\\f\\n\\r\\t \\u0000 \u00ff \uffff\"}]}",
+   "datum": {},
+   "hex": "",
+   "resolved_hex": "2e712220625c20732f20080c0a0d09200020c3bf20efbfbf"
+  },
+  {
+   "name": "bytes-default-latin1",
+   "writer": "{\"type\":\"record\",\"name\":\"B\",\"fields\":[]}",
+   "reader": "{\"type\":\"record\",\"name\":\"B\",\"fields\":[{\"name\":\"b\",\"type\":\"bytes\",\"default\":\"\u00ff\\u0000a\\u0080\"}]}",
+   "datum": {},
+   "hex": "",
+   "resolved_hex": "08ff006180"
+  },
+  {
+   "name": "fixed-default-latin1",
+   "writer": "{\"type\":\"record\",\"name\":\"F\",\"fields\":[]}",
+   "reader": "{\"type\":\"record\",\"name\":\"F\",\"fields\":[{\"name\":\"f\",\"type\":{\"type\":\"fixed\",\"name\":\"F2\",\"size\":3},\"default\":\"\u00ab\u00cdz\"}]}",
+   "datum": {},
+   "hex": "",
+   "resolved_hex": "abcd7a"
+  },
+  {
+   "name": "long-default-past-double",
+   "writer": "{\"type\":\"record\",\"name\":\"L\",\"fields\":[]}",
+   "reader": "{\"type\":\"record\",\"name\":\"L\",\"fields\":[{\"name\":\"l\",\"type\":\"long\",\"default\":9007199254740993}]}",
+   "datum": {},
+   "hex": "",
+   "resolved_hex": "8280808080808020"
+  },
+  {
+   "name": "long-datum-extremes",
+   "writer": "{\"type\":\"array\",\"items\":\"long\"}",
+   "reader": null,
+   "datum": [
+    9223372036854775807,
+    -9223372036854775808,
+    0,
+    -1
+   ],
+   "hex": "08feffffffffffffffff01ffffffffffffffffff01000100",
+   "resolved_hex": "08feffffffffffffffff01ffffffffffffffffff01000100"
+  },
+  {
+   "name": "double-default-from-int",
+   "writer": "{\"type\":\"record\",\"name\":\"N\",\"fields\":[]}",
+   "reader": "{\"type\":\"record\",\"name\":\"N\",\"fields\":[{\"name\":\"d\",\"type\":\"double\",\"default\":1},{\"name\":\"f\",\"type\":\"float\",\"default\":2.5},{\"name\":\"g\",\"type\":\"double\",\"default\":-1.5e-3}]}",
+   "datum": {},
+   "hex": "",
+   "resolved_hex": "000000000000f03f00002040fa7e6abc749358bf"
+  },
+  {
+   "name": "union-null-default",
+   "writer": "{\"type\":\"record\",\"name\":\"O\",\"fields\":[]}",
+   "reader": "{\"type\":\"record\",\"name\":\"O\",\"fields\":[{\"name\":\"o\",\"type\":[\"null\",\"string\"],\"default\":null}]}",
+   "datum": {},
+   "hex": "",
+   "resolved_hex": "00"
+  },
+  {
+   "name": "enum-default",
+   "writer": "{\"type\":\"record\",\"name\":\"C\",\"fields\":[]}",
+   "reader": "{\"type\":\"record\",\"name\":\"C\",\"fields\":[{\"name\":\"c\",\"type\":{\"type\":\"enum\",\"name\":\"Col\",\"symbols\":[\"RED\",\"GREEN\"]},\"default\":\"GREEN\"}]}",
+   "datum": {},
+   "hex": "",
+   "resolved_hex": "02"
+  },
+  {
+   "name": "record-default",
+   "writer": "{\"type\":\"record\",\"name\":\"R\",\"fields\":[]}",
+   "reader": "{\"type\":\"record\",\"name\":\"R\",\"fields\":[{\"name\":\"p\",\"type\":{\"type\":\"record\",\"name\":\"P\",\"fields\":[{\"name\":\"x\",\"type\":\"int\"},{\"name\":\"t\",\"type\":\"string\"}]},\"default\":{\"x\":7,\"t\":\"\ud83d\ude00\"}}]}",
+   "datum": {},
+   "hex": "",
+   "resolved_hex": "0e08f09f9880"
+  },
+  {
+   "name": "duplicate-key-last-wins",
+   "writer": "{\"type\":\"record\",\"name\":\"K\",\"fields\":[]}",
+   "reader": "{\"type\":\"record\",\"name\":\"K\",\"fields\":[{\"name\":\"k\",\"type\":\"string\",\"default\":\"first\",\"default\":\"last\"}]}",
+   "datum": {},
+   "hex": "",
+   "resolved_hex": "086c617374"
+  },
+  {
+   "name": "whitespace-and-nesting",
+   "writer": " { \"type\" : \"array\" ,\n\t\"items\" : { \"type\" : \"map\" , \"values\" : [ \"null\" , \"double\" ] } } ",
+   "reader": null,
+   "datum": [
+    {
+     "a": 1.5,
+     "b": null
+    },
+    {}
+   ],
+   "hex": "0404026102000000000000f83f026200000000",
+   "resolved_hex": "0404026102000000000000f83f026200000000"
+  }
+ ]
+}

@@ -1,9 +1,9 @@
 (defsystem "schema-protocol-avro"
-  :version "0.1.3"
+  :version "0.1.4"
   :description "Avro schema emit/parse for schema-protocol (defschema ↔ Avro JSON schema)"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ("schema-protocol" (:version "avro-protocol" "0.1.3") "closer-mop")
+  :depends-on ("schema-protocol" (:version "avro-protocol" "0.2.0") "closer-mop")
   :serial t
   :pathname "src/schema-protocol"
   :components ((:file "package")
