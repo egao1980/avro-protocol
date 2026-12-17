@@ -11,6 +11,7 @@ reader schema, datum (JSON), and
   hex          = datum written with the writer schema
   resolved_hex = that read back with the reader schema (defaults filled in),
                  written again with the reader schema
+  error        = instead of resolved_hex: fastavro's resolution error name
 """
 
 import io
@@ -103,6 +104,68 @@ CASES = [
      ' { "type" : "array" ,\n\t"items" : { "type" : "map" , "values" : [ "null" , "double" ] } } ',
      None,
      [{"a": 1.5, "b": None}, {}]),
+    # Unions with two record branches, picked and resolved by name.
+    ("union-two-records-first",
+     r'[{"type":"record","name":"A","fields":[{"name":"x","type":"int"}]},'
+     r'{"type":"record","name":"B","fields":[{"name":"y","type":"string"}]}]',
+     None,
+     {"x": 7}),
+    ("union-two-records-second",
+     r'[{"type":"record","name":"A","fields":[{"name":"x","type":"int"}]},'
+     r'{"type":"record","name":"B","fields":[{"name":"y","type":"string"}]}]',
+     None,
+     {"y": "hi"}),
+    ("union-two-records-reader-first",
+     r'[{"type":"record","name":"A","fields":[{"name":"x","type":"int"}]},'
+     r'{"type":"record","name":"B","fields":[{"name":"y","type":"string"}]}]',
+     r'[{"type":"record","name":"B","fields":[{"name":"y","type":"string"},'
+     r'{"name":"z","type":"int","default":5}]},'
+     r'{"type":"record","name":"A","fields":[{"name":"x","type":"long"}]}]',
+     {"x": 7}),
+    ("union-two-records-reader-second",
+     r'[{"type":"record","name":"A","fields":[{"name":"x","type":"int"}]},'
+     r'{"type":"record","name":"B","fields":[{"name":"y","type":"string"}]}]',
+     r'[{"type":"record","name":"B","fields":[{"name":"y","type":"string"},'
+     r'{"name":"z","type":"int","default":5}]},'
+     r'{"type":"record","name":"A","fields":[{"name":"x","type":"long"}]}]',
+     {"y": "hi"}),
+    ("writer-union-reader-plain", r'["null","int"]', r'"long"', 3),
+    ("plain-writer-reader-union", r'"int"', r'["null","string","long"]', 3),
+    # False-y values in fields that have other defaults.
+    ("false-values-with-defaults",
+     r'{"type":"record","name":"Z","fields":[{"name":"active","type":"boolean","default":true},'
+     r'{"name":"n","type":"int","default":4},{"name":"s","type":"string","default":"d"},'
+     r'{"name":"l","type":{"type":"array","items":"int"},"default":[1]}]}',
+     None,
+     {"active": False, "n": 0, "s": "", "l": []}),
+    # Schema resolution: promotion, aliases, and the errors the spec asks for.
+    ("promote-int-to-double", r'"int"', r'"double"', 5),
+    ("field-alias",
+     r'{"type":"record","name":"R","fields":[{"name":"a","type":"int"}]}',
+     r'{"type":"record","name":"R","fields":[{"name":"b","type":"int","aliases":["a"]}]}',
+     {"a": 1}),
+    ("record-alias",
+     r'{"type":"record","name":"R","fields":[{"name":"a","type":"int"}]}',
+     r'{"type":"record","name":"Q","aliases":["R"],"fields":[{"name":"a","type":"int"}]}',
+     {"a": 1}),
+    ("enum-missing-symbol-default",
+     r'{"type":"enum","name":"E","symbols":["A","B"]}',
+     r'{"type":"enum","name":"E","symbols":["A","C"],"default":"C"}',
+     "B"),
+    ("error-string-as-int", r'"string"', r'"int"', "abc"),
+    ("error-long-as-int", r'"long"', r'"int"', 5),
+    ("error-reader-field-no-default",
+     r'{"type":"record","name":"R","fields":[{"name":"a","type":"int"}]}',
+     r'{"type":"record","name":"R","fields":[{"name":"b","type":"int"}]}',
+     {"a": 1}),
+    ("error-enum-missing-symbol",
+     r'{"type":"enum","name":"E","symbols":["A","B"]}',
+     r'{"type":"enum","name":"E","symbols":["A"]}',
+     "B"),
+    ("error-record-name-mismatch",
+     r'{"type":"record","name":"R","fields":[{"name":"a","type":"int"}]}',
+     r'{"type":"record","name":"Q","fields":[{"name":"a","type":"int"}]}',
+     {"a": 1}),
 ]
 
 
@@ -123,15 +186,14 @@ def main():
         writer = parse(writer_text)
         reader = parse(reader_text) if reader_text else writer
         octets = write(writer, datum)
-        decoded = fastavro.schemaless_reader(io.BytesIO(octets), writer, reader)
-        out.append({
-            "name": name,
-            "writer": writer_text,
-            "reader": reader_text,
-            "datum": datum,
-            "hex": octets.hex(),
-            "resolved_hex": write(reader, decoded).hex(),
-        })
+        case = {"name": name, "writer": writer_text, "reader": reader_text,
+                "datum": datum, "hex": octets.hex()}
+        try:
+            decoded = fastavro.schemaless_reader(io.BytesIO(octets), writer, reader)
+            case["resolved_hex"] = write(reader, decoded).hex()
+        except fastavro.read.SchemaResolutionError as e:
+            case["error"] = type(e).__name__
+        out.append(case)
     json.dump({"generator": "tools/gen-avro-reference.py",
                "reference": "fastavro " + fastavro.__version__,
                "cases": out},
