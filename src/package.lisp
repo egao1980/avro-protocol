@@ -32,6 +32,8 @@
            #:avro-serdes-backend
            #:make-avro-serdes-backend
            #:use-avro-serdes-backend
-           #:install-http-avro-hooks))
+           #:install-http-avro-hooks
+           #:*avro-max-depth*
+           #:*avro-max-zero-size-items*))
 
 (in-package #:avro-protocol)

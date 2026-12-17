@@ -4,7 +4,16 @@ CLOS **Avro** binary encode/decode for [cl-stack](https://github.com/egao1980/cl
 
 `schema-protocol-avro` implements [`schema-protocol`](https://github.com/egao1980/schema-protocol) `:avro` (`defschema` ↔ Avro JSON schema tree).
 
-OCI **0.2.0** — `ghcr.io/egao1980/cl-systems/avro-protocol:0.2.0` · `schema-protocol-avro:0.1.4` (needs avro-protocol 0.2.0). No own avro-protocol 0.1.1/0.1.2: those tags hold old schema-protocol-avro images.
+OCI **0.3.0** — `ghcr.io/egao1980/cl-systems/avro-protocol:0.3.0` · `schema-protocol-avro:0.1.4` (needs avro-protocol 0.2.0). No own avro-protocol 0.1.1/0.1.2: those tags hold old schema-protocol-avro images.
+
+**0.3.0:** fixes from the 2026-12-17 review.
+- Union branches are matched by name: a union of two records decodes each record (#11).
+- A record field that is present with `false` / NIL, `0`, `""` or an empty array is written as is; the default only fills an absent key (#12).
+- `int` / `long` out of 32 / 64 bits signal `avro-encode-error`; a bad enum index, a negative length, a varint past 64 bits signal `avro-decode-error` (#13).
+- Schema resolution follows the spec: promotion table, record / enum / fixed names and aliases, field aliases, an error for a reader field with no value and no default, for an enum symbol the reader lacks (no default), and for a type that does not resolve (#13).
+- Block counts are checked against the input left before items are read; items that take no bytes are capped per decode by `*avro-max-zero-size-items*` (default 1,000,000) (#14).
+- Nesting deeper than `*avro-max-depth*` (default 1000) signals `avro-decode-error` (#15). NIL turns either limit off.
+- Tests compare 32 cases with frozen fastavro output, 5 of them resolution errors.
 
 **0.2.0:** schema JSON is read with [`json-protocol`](https://github.com/egao1980/json-protocol) (default backend `json-backend-jzon` ≥ 0.3.2), so `\uXXXX` surrogate pairs in docs and defaults join to one code point. Bad schema JSON signals `avro-schema-error`. Field defaults follow the Avro spec: a `bytes` / `fixed` default is a string whose code points 0–255 are the bytes, a `float` / `double` default may be any JSON number, a union default matches its first branch. Tests compare 16 cases against frozen fastavro output (`tools/gen-avro-reference.py`).
 

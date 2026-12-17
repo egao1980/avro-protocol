@@ -134,7 +134,8 @@
                                             :name name
                                             :namespace ns
                                             :fullname full
-                                            :size (%table-get source "size"))))
+                                            :size (%table-get source "size")
+                                            :aliases (%as-list (%table-get source "aliases")))))
             (when full (setf (gethash full names) schema))
             schema))
          ((stringp type-name)

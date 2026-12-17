@@ -144,6 +144,155 @@
    ],
    "hex": "0404026102000000000000f83f026200000000",
    "resolved_hex": "0404026102000000000000f83f026200000000"
+  },
+  {
+   "name": "union-two-records-first",
+   "writer": "[{\"type\":\"record\",\"name\":\"A\",\"fields\":[{\"name\":\"x\",\"type\":\"int\"}]},{\"type\":\"record\",\"name\":\"B\",\"fields\":[{\"name\":\"y\",\"type\":\"string\"}]}]",
+   "reader": null,
+   "datum": {
+    "x": 7
+   },
+   "hex": "000e",
+   "resolved_hex": "000e"
+  },
+  {
+   "name": "union-two-records-second",
+   "writer": "[{\"type\":\"record\",\"name\":\"A\",\"fields\":[{\"name\":\"x\",\"type\":\"int\"}]},{\"type\":\"record\",\"name\":\"B\",\"fields\":[{\"name\":\"y\",\"type\":\"string\"}]}]",
+   "reader": null,
+   "datum": {
+    "y": "hi"
+   },
+   "hex": "02046869",
+   "resolved_hex": "02046869"
+  },
+  {
+   "name": "union-two-records-reader-first",
+   "writer": "[{\"type\":\"record\",\"name\":\"A\",\"fields\":[{\"name\":\"x\",\"type\":\"int\"}]},{\"type\":\"record\",\"name\":\"B\",\"fields\":[{\"name\":\"y\",\"type\":\"string\"}]}]",
+   "reader": "[{\"type\":\"record\",\"name\":\"B\",\"fields\":[{\"name\":\"y\",\"type\":\"string\"},{\"name\":\"z\",\"type\":\"int\",\"default\":5}]},{\"type\":\"record\",\"name\":\"A\",\"fields\":[{\"name\":\"x\",\"type\":\"long\"}]}]",
+   "datum": {
+    "x": 7
+   },
+   "hex": "000e",
+   "resolved_hex": "020e"
+  },
+  {
+   "name": "union-two-records-reader-second",
+   "writer": "[{\"type\":\"record\",\"name\":\"A\",\"fields\":[{\"name\":\"x\",\"type\":\"int\"}]},{\"type\":\"record\",\"name\":\"B\",\"fields\":[{\"name\":\"y\",\"type\":\"string\"}]}]",
+   "reader": "[{\"type\":\"record\",\"name\":\"B\",\"fields\":[{\"name\":\"y\",\"type\":\"string\"},{\"name\":\"z\",\"type\":\"int\",\"default\":5}]},{\"type\":\"record\",\"name\":\"A\",\"fields\":[{\"name\":\"x\",\"type\":\"long\"}]}]",
+   "datum": {
+    "y": "hi"
+   },
+   "hex": "02046869",
+   "resolved_hex": "000468690a"
+  },
+  {
+   "name": "writer-union-reader-plain",
+   "writer": "[\"null\",\"int\"]",
+   "reader": "\"long\"",
+   "datum": 3,
+   "hex": "0206",
+   "resolved_hex": "06"
+  },
+  {
+   "name": "plain-writer-reader-union",
+   "writer": "\"int\"",
+   "reader": "[\"null\",\"string\",\"long\"]",
+   "datum": 3,
+   "hex": "06",
+   "resolved_hex": "0406"
+  },
+  {
+   "name": "false-values-with-defaults",
+   "writer": "{\"type\":\"record\",\"name\":\"Z\",\"fields\":[{\"name\":\"active\",\"type\":\"boolean\",\"default\":true},{\"name\":\"n\",\"type\":\"int\",\"default\":4},{\"name\":\"s\",\"type\":\"string\",\"default\":\"d\"},{\"name\":\"l\",\"type\":{\"type\":\"array\",\"items\":\"int\"},\"default\":[1]}]}",
+   "reader": null,
+   "datum": {
+    "active": false,
+    "n": 0,
+    "s": "",
+    "l": []
+   },
+   "hex": "00000000",
+   "resolved_hex": "00000000"
+  },
+  {
+   "name": "promote-int-to-double",
+   "writer": "\"int\"",
+   "reader": "\"double\"",
+   "datum": 5,
+   "hex": "0a",
+   "resolved_hex": "0000000000001440"
+  },
+  {
+   "name": "field-alias",
+   "writer": "{\"type\":\"record\",\"name\":\"R\",\"fields\":[{\"name\":\"a\",\"type\":\"int\"}]}",
+   "reader": "{\"type\":\"record\",\"name\":\"R\",\"fields\":[{\"name\":\"b\",\"type\":\"int\",\"aliases\":[\"a\"]}]}",
+   "datum": {
+    "a": 1
+   },
+   "hex": "02",
+   "resolved_hex": "02"
+  },
+  {
+   "name": "record-alias",
+   "writer": "{\"type\":\"record\",\"name\":\"R\",\"fields\":[{\"name\":\"a\",\"type\":\"int\"}]}",
+   "reader": "{\"type\":\"record\",\"name\":\"Q\",\"aliases\":[\"R\"],\"fields\":[{\"name\":\"a\",\"type\":\"int\"}]}",
+   "datum": {
+    "a": 1
+   },
+   "hex": "02",
+   "resolved_hex": "02"
+  },
+  {
+   "name": "enum-missing-symbol-default",
+   "writer": "{\"type\":\"enum\",\"name\":\"E\",\"symbols\":[\"A\",\"B\"]}",
+   "reader": "{\"type\":\"enum\",\"name\":\"E\",\"symbols\":[\"A\",\"C\"],\"default\":\"C\"}",
+   "datum": "B",
+   "hex": "02",
+   "resolved_hex": "02"
+  },
+  {
+   "name": "error-string-as-int",
+   "writer": "\"string\"",
+   "reader": "\"int\"",
+   "datum": "abc",
+   "hex": "06616263",
+   "error": "SchemaResolutionError"
+  },
+  {
+   "name": "error-long-as-int",
+   "writer": "\"long\"",
+   "reader": "\"int\"",
+   "datum": 5,
+   "hex": "0a",
+   "error": "SchemaResolutionError"
+  },
+  {
+   "name": "error-reader-field-no-default",
+   "writer": "{\"type\":\"record\",\"name\":\"R\",\"fields\":[{\"name\":\"a\",\"type\":\"int\"}]}",
+   "reader": "{\"type\":\"record\",\"name\":\"R\",\"fields\":[{\"name\":\"b\",\"type\":\"int\"}]}",
+   "datum": {
+    "a": 1
+   },
+   "hex": "02",
+   "error": "SchemaResolutionError"
+  },
+  {
+   "name": "error-enum-missing-symbol",
+   "writer": "{\"type\":\"enum\",\"name\":\"E\",\"symbols\":[\"A\",\"B\"]}",
+   "reader": "{\"type\":\"enum\",\"name\":\"E\",\"symbols\":[\"A\"]}",
+   "datum": "B",
+   "hex": "02",
+   "error": "SchemaResolutionError"
+  },
+  {
+   "name": "error-record-name-mismatch",
+   "writer": "{\"type\":\"record\",\"name\":\"R\",\"fields\":[{\"name\":\"a\",\"type\":\"int\"}]}",
+   "reader": "{\"type\":\"record\",\"name\":\"Q\",\"fields\":[{\"name\":\"a\",\"type\":\"int\"}]}",
+   "datum": {
+    "a": 1
+   },
+   "hex": "02",
+   "error": "SchemaResolutionError"
   }
  ]
 }

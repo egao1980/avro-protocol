@@ -1,5 +1,13 @@
 (in-package #:avro-protocol)
 
+(defvar *avro-max-depth* 1000
+  "Most records, arrays and maps nested in one decoded value; NIL: no limit.
+Deeper input signals `avro-decode-error'.")
+
+(defvar *avro-max-zero-size-items* 1000000
+  "Most items that take no input bytes (null, an empty record, fixed 0) in one
+decode; NIL: no limit. More signals `avro-decode-error'.")
+
 (defun %u8 (n)
   (make-array n :element-type '(unsigned-byte 8) :fill-pointer 0 :adjustable t))
 
@@ -32,22 +40,30 @@
     (character (string key))))
 
 (defun %table-ref (table key)
-  (cond
-    ((hash-table-p table)
-     (or (gethash key table)
-         (gethash (%key-string key) table)
-         (let ((found nil) (hit nil))
-           (maphash (lambda (k v)
-                      (when (string= (%key-string k) (%key-string key))
-                        (setf found v hit t)))
-                    table)
-           (if hit found (values nil nil)))))
-    ((and (listp table) (consp (first table)))
-     (cdr (or (assoc key table :test #'equal)
-              (assoc (%key-string key) table :test #'string-equal))))
-    ((listp table)
-     (getf table (intern (string-upcase (%key-string key)) :keyword)))
-    (t nil)))
+  "KEY's value in TABLE (hash-table, alist or plist) and whether it is there."
+  (let ((name (%key-string key)))
+    (cond
+      ((hash-table-p table)
+       (multiple-value-bind (v found) (gethash key table)
+         (when found (return-from %table-ref (values v t))))
+       (multiple-value-bind (v found) (gethash name table)
+         (when found (return-from %table-ref (values v t))))
+       (maphash (lambda (k v)
+                  (when (and (typep k '(or string symbol character))
+                             (string= (%key-string k) name))
+                    (return-from %table-ref (values v t))))
+                table)
+       (values nil nil))
+      ((and (listp table) (consp (first table)))
+       (let ((cell (or (assoc key table :test #'equal)
+                       (assoc name table :test #'string-equal))))
+         (if cell (values (cdr cell) t) (values nil nil))))
+      ((listp table)
+       (loop for (k v) on table by #'cddr
+             when (and (symbolp k) (string-equal (symbol-name k) name))
+               do (return-from %table-ref (values v t)))
+       (values nil nil))
+      (t (values nil nil)))))
 
 #+sbcl
 (defun %write-float32 (buf value)
@@ -74,21 +90,27 @@
   (declare (ignore buf value))
   (error 'avro-encode-error :message "Avro double encode requires SBCL in 0.1.0"))
 
-(defun %union-branch (schema value)
+(defun %find-branch (schema value)
+  "Index and branch of union SCHEMA that VALUE matches first, or NIL."
   (loop for branch in (avro-schema-branches schema)
         for i from 0
         when (%matches-p branch value)
-          do (return (values i branch))
-        finally (error 'avro-encode-error
-                       :message (format nil "value ~S matches no union branch"
-                                        (type-of value)))))
+          do (return (values i branch))))
+
+(defun %union-branch (schema value)
+  (multiple-value-bind (i branch) (%find-branch schema value)
+    (unless branch
+      (error 'avro-encode-error
+             :message (format nil "value ~S matches no union branch" (type-of value))))
+    (values i branch)))
 
 (defun %matches-p (schema value)
   (ecase (avro-schema-kind schema)
     (:null (eq value :null))
     (:boolean (or (eq value t) (null value)))
-    ((:int :long) (integerp value))
-    ((:float :double) (or (floatp value) (integerp value)))
+    (:int (typep value '(signed-byte 32)))
+    (:long (typep value '(signed-byte 64)))
+    ((:float :double) (realp value))
     (:bytes (%octet-vector-p value))
     (:string (stringp value))
     (:enum (let ((s (if (symbolp value) (string-downcase (symbol-name value)) value)))
@@ -97,8 +119,18 @@
                  (= (length value) (avro-schema-size schema))))
     (:array (and (or (vectorp value) (listp value)) (not (stringp value))))
     (:map (or (hash-table-p value) (and (listp value) (consp (first value)))))
-    (:record (or (hash-table-p value) (listp value) (typep value 'standard-object)))
-    (:union (nth-value 1 (%union-branch schema value)))))
+    (:record
+     (cond
+       ((typep value 'standard-object) t)
+       ((or (hash-table-p value) (listp value))
+        ;; Each field is there with a matching value, or has a default.
+        (every (lambda (f)
+                 (multiple-value-bind (v found) (%table-ref value (avro-field-name f))
+                   (if found
+                       (%matches-p (avro-field-type f) v)
+                       (avro-field-default-bound-p f))))
+               (avro-schema-fields schema)))))
+    (:union (nth-value 1 (%find-branch schema value)))))
 
 (defun %default-octets (string size)
   "Avro spec: a bytes/fixed default is a JSON string whose code points 0-255 are the bytes."
@@ -158,12 +190,22 @@
     (:boolean
      (%push buf (if value 1 0)))
     (:int
+     (unless (typep value '(signed-byte 32))
+       (error 'avro-encode-error
+              :message (format nil "~S is not an Avro int (32-bit integer)" value)))
      (%write-long buf value))
     (:long
+     (unless (typep value '(signed-byte 64))
+       (error 'avro-encode-error
+              :message (format nil "~S is not an Avro long (64-bit integer)" value)))
      (%write-long buf value))
     (:float
+     (unless (realp value)
+       (error 'avro-encode-error :message (format nil "~S is not an Avro float" value)))
      (%write-float32 buf value))
     (:double
+     (unless (realp value)
+       (error 'avro-encode-error :message (format nil "~S is not an Avro double" value)))
      (%write-float64 buf value))
     (:bytes
      (let ((octets (if (stringp value)
@@ -211,15 +253,13 @@
        (%write-long buf 0)))
     (:record
      (dolist (field (avro-schema-fields schema))
-       (multiple-value-bind (raw found)
-           (let ((v (%table-ref value (avro-field-name field))))
-             (values v (or v (avro-field-default-bound-p field) t)))
-         (declare (ignore found))
-         (let ((v (if (and (null raw) (avro-field-default-bound-p field)
-                           (not (%table-ref value (avro-field-name field))))
-                      (%field-default field)
-                      raw)))
-           (encode-with-schema (avro-field-type field) v buf)))))
+       ;; The default only when the key is absent: NIL is also false.
+       (multiple-value-bind (v found) (%table-ref value (avro-field-name field))
+         (encode-with-schema (avro-field-type field)
+                             (if (or found (not (avro-field-default-bound-p field)))
+                                 v
+                                 (%field-default field))
+                             buf))))
     (:union
      (multiple-value-bind (idx branch) (%union-branch schema value)
        (%write-long buf idx)
@@ -244,6 +284,8 @@
       (let ((b (%read-byte reader)))
         (setf n (logior n (ash (logand b #x7f) shift)))
         (when (zerop (logand b #x80))
+          (when (>= n (ash 1 64))
+            (error 'avro-decode-error :message "Avro varint past 64 bits"))
           (return n))
         (incf shift 7)
         (when (> shift 63)
@@ -252,6 +294,12 @@
 (defun %read-long (reader)
   (let ((n (%read-varint reader)))
     (logxor (ash n -1) (- (logand n 1)))))
+
+(defun %read-length (reader)
+  (let ((n (%read-long reader)))
+    (when (minusp n)
+      (error 'avro-decode-error :message (format nil "negative Avro length ~D" n)))
+    n))
 
 (defun %read-bytes (reader n)
   (%need reader n)
@@ -293,115 +341,214 @@
   (error 'avro-decode-error :message "Avro double decode requires SBCL in 0.1.0"))
 
 (defun %promote (value writer reader)
+  "VALUE written as WRITER, as READER's type (Avro spec promotion table)."
   (let ((wk (avro-schema-kind writer))
         (rk (avro-schema-kind reader)))
     (cond
       ((eq wk rk) value)
-      ((and (eq wk :int) (member rk '(:long :float :double))) value)
-      ((and (eq wk :long) (member rk '(:float :double))) value)
-      ((and (eq wk :float) (eq rk :double)) (float value 1.0d0))
+      ((and (eq wk :int) (eq rk :long)) value)
+      ((and (member wk '(:int :long)) (eq rk :float)) (float value 1.0f0))
+      ((and (member wk '(:int :long :float)) (eq rk :double)) (float value 1.0d0))
       ((and (eq wk :string) (eq rk :bytes))
        (babel:string-to-octets value :encoding :utf-8))
       ((and (eq wk :bytes) (eq rk :string))
        (babel:octets-to-string value :encoding :utf-8))
-      (t value))))
+      (t (error 'avro-decode-error
+                :message (format nil "Avro ~(~A~) cannot be read as ~(~A~)" wk rk))))))
 
-(defun %resolve (writer reader)
-  (or reader writer))
+(defun %promotable-p (wk rk)
+  (member rk (case wk
+               (:int '(:long :float :double))
+               (:long '(:float :double))
+               (:float '(:double))
+               (:string '(:bytes))
+               (:bytes '(:string)))))
+
+(defun %short-name (name)
+  (let ((dot (position #\. name :from-end t)))
+    (if dot (subseq name (1+ dot)) name)))
+
+(defun %names-match-p (writer reader)
+  "Same unqualified name, or WRITER's name among READER's aliases."
+  (let ((wn (avro-schema-name writer))
+        (rn (avro-schema-name reader)))
+    (or (null wn) (null rn)
+        (string= (%short-name wn) (%short-name rn))
+        (some (lambda (alias)
+                (and (stringp alias)
+                     (or (equal alias (avro-schema-fullname writer))
+                         (string= (%short-name alias) (%short-name wn)))))
+              (avro-schema-aliases reader)))))
+
+(defun %schemas-match-p (writer reader)
+  "Avro spec: data written as WRITER can be read as READER (unions aside)."
+  (let ((wk (avro-schema-kind writer))
+        (rk (avro-schema-kind reader)))
+    (or (and (eq wk rk)
+             (case wk
+               ((:record :enum) (%names-match-p writer reader))
+               (:fixed (and (%names-match-p writer reader)
+                            (eql (avro-schema-size writer) (avro-schema-size reader))))
+               (t t)))
+        (and (%promotable-p wk rk) t))))
+
+(defun %schema-label (schema)
+  (or (avro-schema-fullname schema)
+      (string-downcase (symbol-name (avro-schema-kind schema)))))
+
+(defun %reader-branch (writer branches)
+  "First of the reader's union BRANCHES that WRITER resolves to: same kind
+first, then a promotion."
+  (or (find-if (lambda (b)
+                 (and (eq (avro-schema-kind b) (avro-schema-kind writer))
+                      (%schemas-match-p writer b)))
+               branches)
+      (find-if (lambda (b) (%schemas-match-p writer b)) branches)
+      (error 'avro-decode-error
+             :message (format nil "no branch of the reader union matches Avro ~A"
+                              (%schema-label writer)))))
+
+(defun %reader-field (wfield rfields)
+  "The reader field for writer field WFIELD: by name, then by the reader's aliases."
+  (let ((name (avro-field-name wfield)))
+    (or (find name rfields :key #'avro-field-name :test #'equal)
+        (find-if (lambda (rf) (member name (avro-field-aliases rf) :test #'equal))
+                 rfields))))
+
+(defun %min-size (schema &optional seen)
+  "Fewest input bytes a value of SCHEMA takes."
+  (if (member schema seen :test #'eq)
+      0
+      (ecase (avro-schema-kind schema)
+        (:null 0)
+        ((:boolean :int :long :bytes :string :enum :array :map :union) 1)
+        (:float 4)
+        (:double 8)
+        (:fixed (or (avro-schema-size schema) 0))
+        (:record (loop for f in (avro-schema-fields schema)
+                       sum (%min-size (avro-field-type f) (cons schema seen)))))))
 
 (defun decode-with-schema (writer reader-schema octet-reader)
-  (let ((reader (%resolve writer reader-schema)))
-    (labels ((walk (w r rd)
-               (let ((rk (avro-schema-kind r))
-                     (wk (avro-schema-kind w)))
-                 (when (and (eq wk :union) (not (eq rk :union)))
-                   (let ((idx (%read-long rd))
-                         (branches (avro-schema-branches w)))
-                     (when (or (minusp idx) (>= idx (length branches)))
-                       (error 'avro-decode-error :message "union index out of range"))
-                     (return-from walk (walk (nth idx branches) r rd))))
-                 (when (and (eq rk :union) (not (eq wk :union)))
-                   (return-from walk (walk w w rd)))
-                 (ecase wk
-                   (:null :null)
-                   (:boolean (plusp (%read-byte rd)))
-                   (:int (%promote (%read-long rd) w r))
-                   (:long (%promote (%read-long rd) w r))
-                   (:float (%promote (%read-float32 rd) w r))
-                   (:double (%promote (%read-float64 rd) w r))
-                   (:bytes
-                    (let ((v (%read-bytes rd (%read-long rd))))
-                      (%promote v w r)))
-                   (:string
-                    (let ((v (babel:octets-to-string (%read-bytes rd (%read-long rd))
-                                                     :encoding :utf-8)))
-                      (%promote v w r)))
-                   (:enum
-                    (let* ((idx (%read-long rd))
-                           (sym (nth idx (avro-schema-symbols w))))
-                      (or (and (eq rk :enum)
-                               (or (find sym (avro-schema-symbols r) :test #'string=)
-                                   (avro-schema-default r)))
-                          sym)))
-                   (:fixed (%read-bytes rd (avro-schema-size w)))
-                   (:array
-                    (let ((acc (make-array 8 :adjustable t :fill-pointer 0))
-                          (item-r (if (eq rk :array) (avro-schema-items r) (avro-schema-items w))))
-                      (loop
-                        (let ((count (%read-long rd)))
-                          (when (zerop count)
-                            (return (coerce acc 'vector)))
-                          (when (minusp count)
-                            (%read-long rd)
-                            (setf count (- count)))
-                          (dotimes (i count)
-                            (vector-push-extend (walk (avro-schema-items w) item-r rd) acc))))))
-                   (:map
-                    (let ((ht (make-hash-table :test #'equal))
-                          (val-r (if (eq rk :map) (avro-schema-values r) (avro-schema-values w))))
-                      (loop
-                        (let ((count (%read-long rd)))
-                          (when (zerop count)
-                            (return ht))
-                          (when (minusp count)
-                            (%read-long rd)
-                            (setf count (- count)))
-                          (dotimes (i count)
-                            (let ((k (walk (%make-avro-schema :kind :string)
-                                           (%make-avro-schema :kind :string)
-                                           rd)))
-                              (setf (gethash k ht) (walk (avro-schema-values w) val-r rd))))))))
-                   (:record
-                    (let ((out (make-hash-table :test #'equal))
-                          (rfields (if (eq rk :record) (avro-schema-fields r) (avro-schema-fields w))))
-                      (dolist (wf (avro-schema-fields w))
-                        (let* ((rf (find (avro-field-name wf) rfields
-                                         :key #'avro-field-name :test #'string=))
-                               (v (walk (avro-field-type wf)
-                                        (if rf (avro-field-type rf) (avro-field-type wf))
-                                        rd)))
-                          (when (or rf (eq r w))
-                            (setf (gethash (avro-field-name wf) out) v))))
-                      (dolist (rf rfields)
-                        (unless (nth-value 1 (gethash (avro-field-name rf) out))
-                          (when (avro-field-default-bound-p rf)
-                            (setf (gethash (avro-field-name rf) out)
-                                  (%field-default rf)))))
-                      out))
-                   (:union
+  "Read a value written as WRITER, resolved to READER-SCHEMA (NIL: WRITER)."
+  (let ((zero-size-items 0)
+        (min-sizes (make-hash-table :test #'eq)))
+    (labels ((fail (control &rest args)
+               (error 'avro-decode-error :message (apply #'format nil control args)))
+             (min-size (schema)
+               (or (gethash schema min-sizes)
+                   (setf (gethash schema min-sizes) (%min-size schema))))
+             (block-count (rd item-min)
+               ;; The next block's item count, checked against the input left
+               ;; before any item is read.
+               (let ((count (%read-long rd)))
+                 (when (minusp count)
+                   (setf count (- count))
+                   (%read-length rd))
+                 (if (plusp item-min)
+                     (when (> (* count item-min)
+                              (- (length (%r-octets rd)) (%r-index rd)))
+                       (fail "Avro block of ~D items runs past the end of the input" count))
+                     (when (and *avro-max-zero-size-items*
+                                (> (incf zero-size-items count) *avro-max-zero-size-items*))
+                       (fail "more than ~D zero-size Avro items (*avro-max-zero-size-items*)"
+                             *avro-max-zero-size-items*)))
+                 count))
+             (deeper (depth)
+               (let ((d (1+ depth)))
+                 (when (and *avro-max-depth* (> d *avro-max-depth*))
+                   (fail "Avro value nested deeper than ~D (*avro-max-depth*)" *avro-max-depth*))
+                 d))
+             (read-string (rd)
+               (babel:octets-to-string (%read-bytes rd (%read-length rd)) :encoding :utf-8))
+             (walk (w r rd depth)
+               ;; R is W when there is no reader schema for this part.
+               (let ((wk (avro-schema-kind w))
+                     (rk (avro-schema-kind r)))
+                 (cond
+                   ((eq wk :union)
                     (let ((idx (%read-long rd))
                           (branches (avro-schema-branches w)))
-                      (when (or (minusp idx) (>= idx (length branches)))
-                        (error 'avro-decode-error :message "union index out of range"))
-                      (walk (nth idx branches)
-                            (if (eq rk :union)
-                                (or (find (avro-schema-kind (nth idx branches))
-                                          (avro-schema-branches r)
-                                          :key #'avro-schema-kind)
-                                    (nth idx branches))
-                                r)
-                            rd)))))))
-      (walk writer reader octet-reader))))
+                      (unless (< -1 idx (length branches))
+                        (fail "Avro union index ~D out of range" idx))
+                      (let ((wb (nth idx branches)))
+                        (walk wb
+                              (cond ((eq r w) wb)
+                                    ((eq rk :union) (%reader-branch wb (avro-schema-branches r)))
+                                    (t r))
+                              rd depth))))
+                   ((eq rk :union)
+                    (walk w (%reader-branch w (avro-schema-branches r)) rd depth))
+                   (t
+                    (unless (or (eq r w) (%schemas-match-p w r))
+                      (fail "Avro ~A cannot be read as ~A" (%schema-label w) (%schema-label r)))
+                    (ecase wk
+                      (:null :null)
+                      (:boolean (plusp (%read-byte rd)))
+                      (:int
+                       (let ((v (%read-long rd)))
+                         (unless (typep v '(signed-byte 32))
+                           (fail "Avro int ~D is past 32 bits" v))
+                         (%promote v w r)))
+                      (:long (%promote (%read-long rd) w r))
+                      (:float (%promote (%read-float32 rd) w r))
+                      (:double (%promote (%read-float64 rd) w r))
+                      (:bytes (%promote (%read-bytes rd (%read-length rd)) w r))
+                      (:string (%promote (read-string rd) w r))
+                      (:enum
+                       (let ((idx (%read-long rd))
+                             (symbols (avro-schema-symbols w)))
+                         (unless (< -1 idx (length symbols))
+                           (fail "Avro enum index ~D out of range for ~A" idx (%schema-label w)))
+                         (let ((sym (nth idx symbols)))
+                           (cond
+                             ((eq r w) sym)
+                             ((find sym (avro-schema-symbols r) :test #'equal) sym)
+                             ((avro-schema-default r))
+                             (t (fail "Avro enum symbol ~A is not in ~A and it has no default"
+                                      sym (%schema-label r)))))))
+                      (:fixed (%read-bytes rd (avro-schema-size w)))
+                      (:array
+                       (let* ((d (deeper depth))
+                              (item-w (avro-schema-items w))
+                              (item-r (if (eq r w) item-w (avro-schema-items r)))
+                              (item-min (min-size item-w))
+                              (acc (make-array 8 :adjustable t :fill-pointer 0)))
+                         (loop for count = (block-count rd item-min)
+                               until (zerop count)
+                               do (dotimes (i count)
+                                    (vector-push-extend (walk item-w item-r rd d) acc)))
+                         (coerce acc 'vector)))
+                      (:map
+                       (let* ((d (deeper depth))
+                              (val-w (avro-schema-values w))
+                              (val-r (if (eq r w) val-w (avro-schema-values r)))
+                              (entry-min (1+ (min-size val-w)))
+                              (ht (make-hash-table :test #'equal)))
+                         (loop for count = (block-count rd entry-min)
+                               until (zerop count)
+                               do (dotimes (i count)
+                                    (let ((k (read-string rd)))
+                                      (setf (gethash k ht) (walk val-w val-r rd d)))))
+                         ht))
+                      (:record
+                       (let ((d (deeper depth))
+                             (out (make-hash-table :test #'equal))
+                             (rfields (avro-schema-fields r)))
+                         (dolist (wf (avro-schema-fields w))
+                           (let* ((rf (if (eq r w) wf (%reader-field wf rfields)))
+                                  (wt (avro-field-type wf))
+                                  (v (walk wt (if rf (avro-field-type rf) wt) rd d)))
+                             (when rf
+                               (setf (gethash (avro-field-name rf) out) v))))
+                         (unless (eq r w)
+                           (dolist (rf rfields)
+                             (unless (nth-value 1 (gethash (avro-field-name rf) out))
+                               (if (avro-field-default-bound-p rf)
+                                   (setf (gethash (avro-field-name rf) out) (%field-default rf))
+                                   (fail "Avro reader field ~A of ~A has no value and no default"
+                                         (avro-field-name rf) (%schema-label r))))))
+                         out))))))))
+      (walk writer (or reader-schema writer) octet-reader 0))))
 
 (defun encode-avro (schema value)
   (let ((buf (%u8 64)))
