@@ -1,10 +1,11 @@
 (defsystem "avro-protocol"
-  :version "0.3.0"
+  :version "0.3.1"
   :description "CLOS Avro binary encode/decode for cl-stack (writer schema required); implements serdes-protocol :avro"
   :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ("babel" "serdes-protocol" "json-protocol"
-               (:version "json-backend-jzon" "0.3.2"))
+               (:version "json-backend-jzon" "0.3.2")
+               (:version "float-features" "1.1.0.1"))
   :properties (:cl-repo (:ci (:with ("schema-protocol-avro"))))
   :serial t
   :pathname "src"
@@ -17,7 +18,7 @@
   :in-order-to ((test-op (test-op "avro-protocol/tests"))))
 
 (defsystem "avro-protocol/tests"
-  :depends-on ("avro-protocol" "serdes-protocol" "json-protocol" "rove")
+  :depends-on ("avro-protocol" "serdes-protocol" "json-protocol" "float-features" "rove")
   :pathname "tests"
   :serial t
   :components ((:file "package")

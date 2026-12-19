@@ -13,6 +13,7 @@ OCI **0.3.0** — `ghcr.io/egao1980/cl-systems/avro-protocol:0.3.0` · `schema-p
 - Schema resolution follows the spec: promotion table, record / enum / fixed names and aliases, field aliases, an error for a reader field with no value and no default, for an enum symbol the reader lacks (no default), and for a type that does not resolve (#13).
 - Block counts are checked against the input left before items are read; items that take no bytes are capped per decode by `*avro-max-zero-size-items*` (default 1,000,000) (#14).
 - Nesting deeper than `*avro-max-depth*` (default 1000) signals `avro-decode-error` (#15). NIL turns either limit off.
+- `float` / `double` go through float-features on every implementation: infinities, NaN and denormals round-trip; a value too large for `float` signals `avro-encode-error` (0.3.1, #18).
 - Tests compare 32 cases with frozen fastavro output, 5 of them resolution errors.
 
 **0.2.0:** schema JSON is read with [`json-protocol`](https://github.com/egao1980/json-protocol) (default backend `json-backend-jzon` ≥ 0.3.2), so `\uXXXX` surrogate pairs in docs and defaults join to one code point. Bad schema JSON signals `avro-schema-error`. Field defaults follow the Avro spec: a `bytes` / `fixed` default is a string whose code points 0–255 are the bytes, a `float` / `double` default may be any JSON number, a union default matches its first branch. Tests compare 16 cases against frozen fastavro output (`tools/gen-avro-reference.py`).

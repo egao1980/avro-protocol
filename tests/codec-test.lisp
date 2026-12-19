@@ -18,6 +18,33 @@
       (ok (equalp value (decode (encode value :schema schema) :schema schema))
           (format nil "~A ~S" schema value)))))
 
+;;; #18: float and double through float-features on every implementation.
+;;; Bytes: Python struct.pack('<f' / '<d', value).
+(deftest float-double-bits
+  (flet ((hex (octets) (format nil "~(~{~2,'0x~}~)" (coerce octets 'list))))
+    (loop for (schema value bytes) in
+          `(("\"float\"" 0.1d0 "cdcccc3d")
+            ("\"float\"" ,float-features:single-float-negative-infinity "000080ff")
+            ("\"float\"" ,most-positive-single-float "ffff7f7f")
+            ("\"float\"" ,(float-features:bits-single-float 1) "01000000")
+            ("\"double\"" ,float-features:double-float-positive-infinity "000000000000f07f")
+            ("\"double\"" ,most-negative-double-float "ffffffffffffefff")
+            ("\"double\"" ,(float-features:bits-double-float 1) "0100000000000000")
+            ("\"double\"" -0d0 "0000000000000080")
+            ("\"double\"" 1 "000000000000f03f"))
+          do (let ((octets (encode value :schema schema)))
+               (ok (string= bytes (hex octets)) (format nil "~A ~S" schema value))
+               (ok (string= bytes (hex (encode (decode octets :schema schema) :schema schema)))
+                   (format nil "~A ~A round-trips" schema bytes))))))
+
+(deftest float-double-nan-and-range
+  (ok (float-features:float-nan-p
+       (decode (encode float-features:double-float-nan :schema "\"double\"") :schema "\"double\"")))
+  (ok (float-features:float-nan-p
+       (decode (encode float-features:single-float-nan :schema "\"float\"") :schema "\"float\"")))
+  (ok (signals (encode 1d300 :schema "\"float\"") 'avro-encode-error))
+  (ok (signals (encode (expt 10 400) :schema "\"double\"") 'avro-encode-error)))
+
 (deftest record-roundtrip
   (let* ((schema "{\"type\":\"record\",\"name\":\"User\",\"fields\":[{\"name\":\"id\",\"type\":\"long\"},{\"name\":\"name\",\"type\":\"string\"}]}")
          (value (%ht "id" 1 "name" "ada"))

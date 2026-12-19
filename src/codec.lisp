@@ -65,30 +65,33 @@ decode; NIL: no limit. More signals `avro-decode-error'.")
        (values nil nil))
       (t (values nil nil)))))
 
-#+sbcl
+(defmacro %with-float-traps-masked (&body body)
+  "BODY with the float traps masked: infinities and NaNs are values.
+float-features: the same path on every implementation."
+  `(float-features:with-float-traps-masked
+       (:overflow :underflow :inexact :invalid :divide-by-zero)
+     ,@body))
+
+(defun %avro-float (value proto type)
+  "Real VALUE rounded to nearest in PROTO's format (an integer through a
+double). A finite VALUE too large for it is an AVRO-ENCODE-ERROR."
+  (let ((f (%with-float-traps-masked
+            (float (if (floatp value) value (float value 1.0d0)) proto))))
+    (when (and (float-features:float-infinity-p f)
+               (not (and (floatp value) (float-features:float-infinity-p value))))
+      (error 'avro-encode-error
+             :message (format nil "~S is too large for an Avro ~A" value type)))
+    f))
+
 (defun %write-float32 (buf value)
-  (let ((bits (sb-kernel:single-float-bits (float value 1.0f0))))
+  (let ((bits (float-features:single-float-bits (%avro-float value 1.0f0 "float"))))
     (loop for shift from 0 to 24 by 8
-          do (%push buf (ldb (byte 8 shift) (logand bits #xffffffff))))))
+          do (%push buf (ldb (byte 8 shift) bits)))))
 
-#+sbcl
 (defun %write-float64 (buf value)
-  (let ((hi (sb-kernel:double-float-high-bits (float value 1.0d0)))
-        (lo (sb-kernel:double-float-low-bits (float value 1.0d0))))
-    (loop for shift from 0 to 24 by 8
-          do (%push buf (ldb (byte 8 shift) lo)))
-    (loop for shift from 0 to 24 by 8
-          do (%push buf (ldb (byte 8 shift) (logand hi #xffffffff))))))
-
-#-sbcl
-(defun %write-float32 (buf value)
-  (declare (ignore buf value))
-  (error 'avro-encode-error :message "Avro float encode requires SBCL in 0.1.0"))
-
-#-sbcl
-(defun %write-float64 (buf value)
-  (declare (ignore buf value))
-  (error 'avro-encode-error :message "Avro double encode requires SBCL in 0.1.0"))
+  (let ((bits (float-features:double-float-bits (%avro-float value 1.0d0 "double"))))
+    (loop for shift from 0 to 56 by 8
+          do (%push buf (ldb (byte 8 shift) bits)))))
 
 (defun %find-branch (schema value)
   "Index and branch of union SCHEMA that VALUE matches first, or NIL."
@@ -308,37 +311,17 @@ decode; NIL: no limit. More signals `avro-decode-error'.")
     (incf (%r-index reader) n)
     out))
 
-#+sbcl
 (defun %read-float32 (reader)
   (let ((bits 0))
     (loop for shift from 0 to 24 by 8
           do (setf bits (logior bits (ash (%read-byte reader) shift))))
-    (sb-kernel:make-single-float (if (> bits #x7fffffff)
-                                     (- bits (ash 1 32))
-                                     bits))))
+    (%with-float-traps-masked (float-features:bits-single-float bits))))
 
-#+sbcl
 (defun %read-float64 (reader)
-  (let ((lo 0)
-        (hi 0))
-    (loop for shift from 0 to 24 by 8
-          do (setf lo (logior lo (ash (%read-byte reader) shift))))
-    (loop for shift from 0 to 24 by 8
-          do (setf hi (logior hi (ash (%read-byte reader) shift))))
-    (sb-kernel:make-double-float (if (> hi #x7fffffff)
-                                     (- hi (ash 1 32))
-                                     hi)
-                                 lo)))
-
-#-sbcl
-(defun %read-float32 (reader)
-  (declare (ignore reader))
-  (error 'avro-decode-error :message "Avro float decode requires SBCL in 0.1.0"))
-
-#-sbcl
-(defun %read-float64 (reader)
-  (declare (ignore reader))
-  (error 'avro-decode-error :message "Avro double decode requires SBCL in 0.1.0"))
+  (let ((bits 0))
+    (loop for shift from 0 to 56 by 8
+          do (setf bits (logior bits (ash (%read-byte reader) shift))))
+    (%with-float-traps-masked (float-features:bits-double-float bits))))
 
 (defun %promote (value writer reader)
   "VALUE written as WRITER, as READER's type (Avro spec promotion table)."
