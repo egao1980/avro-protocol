@@ -17,7 +17,7 @@
   :in-order-to ((test-op (test-op "avro-protocol/tests"))))
 
 (defsystem "avro-protocol/tests"
-  :depends-on ("avro-protocol" "serdes-protocol" "json-protocol" "rove")
+  :depends-on ("avro-protocol" "serdes-protocol" "json-protocol" (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
