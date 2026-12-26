@@ -40,4 +40,4 @@
  (("avro-protocol.asd"
    "sha256:cf53413250084c623070d8d582e190aadaed309451d777cdce777d19dce7a768")
   ("schema-protocol-avro.asd"
-   "sha256:76c1be46ed36e45828d43592b8e778a501d818c0c868449c2b380eba33ae573b")))
+   "sha256:09bee2a05792b6ea91f801f5ca0d86d61e764157dc17c3803115feedc363ddcc")))
