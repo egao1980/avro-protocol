@@ -15,7 +15,7 @@ OCI **0.3.0** — `ghcr.io/egao1980/cl-systems/avro-protocol:0.3.0` · `schema-p
 - Nesting deeper than `*avro-max-depth*` (default 1000) signals `avro-decode-error` (#15). NIL turns either limit off.
 - Tests compare 32 cases with frozen fastavro output, 5 of them resolution errors.
 
-**0.2.0:** schema JSON is read with [`json-protocol`](https://github.com/egao1980/json-protocol) (default backend `json-backend-jzon` ≥ 0.3.2), so `\uXXXX` surrogate pairs in docs and defaults join to one code point. Bad schema JSON signals `avro-schema-error`. Field defaults follow the Avro spec: a `bytes` / `fixed` default is a string whose code points 0–255 are the bytes, a `float` / `double` default may be any JSON number, a union default matches its first branch. Tests compare 16 cases against frozen fastavro output (`tools/gen-avro-reference.py`).
+**0.2.0:** schema JSON is read with [`json-protocol`](https://github.com/egao1980/json-protocol), so `\uXXXX` surrogate pairs in docs and defaults join to one code point. Bad schema JSON signals `avro-schema-error`. Field defaults follow the Avro spec: a `bytes` / `fixed` default is a string whose code points 0–255 are the bytes, a `float` / `double` default may be any JSON number, a union default matches its first branch. Tests compare 16 cases against frozen fastavro output (`tools/gen-avro-reference.py`).
 
 ```lisp
 (asdf:load-system "avro-protocol")   ; nick stack-avro; registers :avro
