@@ -4,7 +4,9 @@ CLOS **Avro** binary encode/decode for [cl-stack](https://github.com/egao1980/cl
 
 `schema-protocol-avro` implements [`schema-protocol`](https://github.com/egao1980/schema-protocol) `:avro` (`defschema` ↔ Avro JSON schema tree).
 
-OCI **0.3.2** — `ghcr.io/egao1980/cl-systems/avro-protocol:0.3.2` · `schema-protocol-avro:0.1.4` (needs avro-protocol 0.2.0). No own avro-protocol 0.1.1/0.1.2: those tags hold old schema-protocol-avro images.
+OCI **0.3.3** — `ghcr.io/egao1980/cl-systems/avro-protocol:0.3.3` · `schema-protocol-avro:0.1.4` (needs avro-protocol 0.2.0). No own avro-protocol 0.1.1/0.1.2: those tags hold old schema-protocol-avro images.
+
+**0.3.3:** text goes through [`encoding-protocol`](https://github.com/egao1980/encoding-protocol), so ABCL reads and writes code points past U+FFFF (#22). Ill-formed UTF-8 signals `avro-decode-error`, half a surrogate pair `avro-encode-error`; before, Babel's errors came through and the half pair was written.
 
 **0.3.2:** `float` and `double` work on CCL and ABCL too (#18), NaN payloads included. A number too large for the type signals `avro-encode-error`; before, SBCL let the `floating-point-overflow` through.
 

@@ -65,6 +65,21 @@ decode; NIL: no limit. More signals `avro-decode-error'.")
        (values nil nil))
       (t (values nil nil)))))
 
+;;; UTF-8 text through encoding-protocol: ABCL holds a code point past U+FFFF as a
+;;; surrogate pair, which Babel writes as six octets and does not read (#22).
+
+(defun %utf8-octets (string)
+  "The UTF-8 octets of STRING."
+  (handler-case (encoding-protocol:encode string :encoding :utf-8)
+    (encoding-protocol:encoding-error (e)
+      (error 'avro-encode-error :message (princ-to-string e)))))
+
+(defun %utf8-string (octets)
+  "The string of the UTF-8 OCTETS."
+  (handler-case (encoding-protocol:decode-octets octets :encoding :utf-8)
+    (encoding-protocol:encoding-error (e)
+      (error 'avro-decode-error :message (princ-to-string e)))))
+
 (defun %write-float (buf value size)
   "The real VALUE in SIZE bits, little-endian."
   (let ((bits (handler-case (binary-protocol:float-bits value size)
@@ -194,15 +209,14 @@ decode; NIL: no limit. More signals `avro-decode-error'.")
      (%write-float buf value 64))
     (:bytes
      (let ((octets (if (stringp value)
-                       (babel:string-to-octets value :encoding :utf-8)
+                       (%utf8-octets value)
                        value)))
        (%write-long buf (length octets))
        (loop for b across octets do (%push buf b))))
     (:string
-     (let ((octets (babel:string-to-octets (if (symbolp value)
-                                               (string-downcase (symbol-name value))
-                                               value)
-                                           :encoding :utf-8)))
+     (let ((octets (%utf8-octets (if (symbolp value)
+                                     (string-downcase (symbol-name value))
+                                     value))))
        (%write-long buf (length octets))
        (loop for b across octets do (%push buf b))))
     (:enum
@@ -309,9 +323,9 @@ decode; NIL: no limit. More signals `avro-decode-error'.")
       ((and (member wk '(:int :long)) (eq rk :float)) (float value 1.0f0))
       ((and (member wk '(:int :long :float)) (eq rk :double)) (float value 1.0d0))
       ((and (eq wk :string) (eq rk :bytes))
-       (babel:string-to-octets value :encoding :utf-8))
+       (%utf8-octets value))
       ((and (eq wk :bytes) (eq rk :string))
-       (babel:octets-to-string value :encoding :utf-8))
+       (%utf8-string value))
       (t (error 'avro-decode-error
                 :message (format nil "Avro ~(~A~) cannot be read as ~(~A~)" wk rk))))))
 
@@ -418,7 +432,7 @@ first, then a promotion."
                    (fail "Avro value nested deeper than ~D (*avro-max-depth*)" *avro-max-depth*))
                  d))
              (read-string (rd)
-               (babel:octets-to-string (%read-bytes rd (%read-length rd)) :encoding :utf-8))
+               (%utf8-string (%read-bytes rd (%read-length rd))))
              (walk (w r rd depth)
                ;; R is W when there is no reader schema for this part.
                (let ((wk (avro-schema-kind w))

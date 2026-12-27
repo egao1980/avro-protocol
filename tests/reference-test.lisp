@@ -55,8 +55,7 @@
   (let* ((schema (parse-schema "{\"type\":\"record\",\"name\":\"S\",\"fields\":[{\"name\":\"s\",\"type\":\"string\",\"default\":\"\\ud83d\\ude00\"}]}"))
          (tree (schema-json schema))
          (default (gethash "default" (aref (gethash "fields" tree) 0))))
-    (ok (= 1 (length default)))
-    (ok (= #x1F600 (char-code (char default 0))))))
+    (ok (equalp #(#x1F600) (coerce (encoding-protocol:string-code-points default) 'vector)))))
 
 (deftest schema-json-bad-json
   (ok (signals (parse-schema "{\"type\":") 'avro-schema-error))
