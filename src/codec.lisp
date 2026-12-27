@@ -65,30 +65,15 @@ decode; NIL: no limit. More signals `avro-decode-error'.")
        (values nil nil))
       (t (values nil nil)))))
 
-#+sbcl
-(defun %write-float32 (buf value)
-  (let ((bits (sb-kernel:single-float-bits (float value 1.0f0))))
-    (loop for shift from 0 to 24 by 8
-          do (%push buf (ldb (byte 8 shift) (logand bits #xffffffff))))))
-
-#+sbcl
-(defun %write-float64 (buf value)
-  (let ((hi (sb-kernel:double-float-high-bits (float value 1.0d0)))
-        (lo (sb-kernel:double-float-low-bits (float value 1.0d0))))
-    (loop for shift from 0 to 24 by 8
-          do (%push buf (ldb (byte 8 shift) lo)))
-    (loop for shift from 0 to 24 by 8
-          do (%push buf (ldb (byte 8 shift) (logand hi #xffffffff))))))
-
-#-sbcl
-(defun %write-float32 (buf value)
-  (declare (ignore buf value))
-  (error 'avro-encode-error :message "Avro float encode requires SBCL in 0.1.0"))
-
-#-sbcl
-(defun %write-float64 (buf value)
-  (declare (ignore buf value))
-  (error 'avro-encode-error :message "Avro double encode requires SBCL in 0.1.0"))
+(defun %write-float (buf value size)
+  "The real VALUE in SIZE bits, little-endian."
+  (let ((bits (handler-case (binary-protocol:float-bits value size)
+                (floating-point-overflow ()
+                  (error 'avro-encode-error
+                         :message (format nil "~S is too large for an Avro ~A"
+                                          value (if (= size 32) "float" "double")))))))
+    (loop for shift from 0 below size by 8
+          do (%push buf (ldb (byte 8 shift) bits)))))
 
 (defun %find-branch (schema value)
   "Index and branch of union SCHEMA that VALUE matches first, or NIL."
@@ -202,11 +187,11 @@ decode; NIL: no limit. More signals `avro-decode-error'.")
     (:float
      (unless (realp value)
        (error 'avro-encode-error :message (format nil "~S is not an Avro float" value)))
-     (%write-float32 buf value))
+     (%write-float buf value 32))
     (:double
      (unless (realp value)
        (error 'avro-encode-error :message (format nil "~S is not an Avro double" value)))
-     (%write-float64 buf value))
+     (%write-float buf value 64))
     (:bytes
      (let ((octets (if (stringp value)
                        (babel:string-to-octets value :encoding :utf-8)
@@ -308,37 +293,11 @@ decode; NIL: no limit. More signals `avro-decode-error'.")
     (incf (%r-index reader) n)
     out))
 
-#+sbcl
-(defun %read-float32 (reader)
+(defun %read-float (reader size)
   (let ((bits 0))
-    (loop for shift from 0 to 24 by 8
+    (loop for shift from 0 below size by 8
           do (setf bits (logior bits (ash (%read-byte reader) shift))))
-    (sb-kernel:make-single-float (if (> bits #x7fffffff)
-                                     (- bits (ash 1 32))
-                                     bits))))
-
-#+sbcl
-(defun %read-float64 (reader)
-  (let ((lo 0)
-        (hi 0))
-    (loop for shift from 0 to 24 by 8
-          do (setf lo (logior lo (ash (%read-byte reader) shift))))
-    (loop for shift from 0 to 24 by 8
-          do (setf hi (logior hi (ash (%read-byte reader) shift))))
-    (sb-kernel:make-double-float (if (> hi #x7fffffff)
-                                     (- hi (ash 1 32))
-                                     hi)
-                                 lo)))
-
-#-sbcl
-(defun %read-float32 (reader)
-  (declare (ignore reader))
-  (error 'avro-decode-error :message "Avro float decode requires SBCL in 0.1.0"))
-
-#-sbcl
-(defun %read-float64 (reader)
-  (declare (ignore reader))
-  (error 'avro-decode-error :message "Avro double decode requires SBCL in 0.1.0"))
+    (binary-protocol:bits-float bits size)))
 
 (defun %promote (value writer reader)
   "VALUE written as WRITER, as READER's type (Avro spec promotion table)."
@@ -490,8 +449,8 @@ first, then a promotion."
                            (fail "Avro int ~D is past 32 bits" v))
                          (%promote v w r)))
                       (:long (%promote (%read-long rd) w r))
-                      (:float (%promote (%read-float32 rd) w r))
-                      (:double (%promote (%read-float64 rd) w r))
+                      (:float (%promote (%read-float rd 32) w r))
+                      (:double (%promote (%read-float rd 64) w r))
                       (:bytes (%promote (%read-bytes rd (%read-length rd)) w r))
                       (:string (%promote (read-string rd) w r))
                       (:enum

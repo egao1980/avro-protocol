@@ -4,7 +4,9 @@ CLOS **Avro** binary encode/decode for [cl-stack](https://github.com/egao1980/cl
 
 `schema-protocol-avro` implements [`schema-protocol`](https://github.com/egao1980/schema-protocol) `:avro` (`defschema` ↔ Avro JSON schema tree).
 
-OCI **0.3.0** — `ghcr.io/egao1980/cl-systems/avro-protocol:0.3.0` · `schema-protocol-avro:0.1.4` (needs avro-protocol 0.2.0). No own avro-protocol 0.1.1/0.1.2: those tags hold old schema-protocol-avro images.
+OCI **0.3.2** — `ghcr.io/egao1980/cl-systems/avro-protocol:0.3.2` · `schema-protocol-avro:0.1.4` (needs avro-protocol 0.2.0). No own avro-protocol 0.1.1/0.1.2: those tags hold old schema-protocol-avro images.
+
+**0.3.2:** `float` and `double` work on CCL and ABCL too (#18), NaN payloads included. A number too large for the type signals `avro-encode-error`; before, SBCL let the `floating-point-overflow` through.
 
 **0.3.0:** fixes from the 2026-12-17 review.
 - Union branches are matched by name: a union of two records decodes each record (#11).

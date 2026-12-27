@@ -157,3 +157,33 @@
     (ok (hash-table-p (decode (%octets 2 2 0) :schema schema)))
     (let ((*avro-max-depth* 1))
       (ok (signals (decode (%octets 2 2 0) :schema schema) 'avro-decode-error)))))
+
+;;; #18: IEEE bits, little-endian, on every implementation.
+(deftest-parametrize float-bytes
+    ((type bits)
+     :rows '(("float" #x3fc00000) ("float" #x80000000) ("float" 1) ("float" #x7f7fffff)
+             ("float" #x7f800000) ("float" #xff800000) ("float" #x7fc00000)
+             ("float" #xffc12345) ("float" #x7f800001)
+             ("double" #x3ff8000000000000) ("double" #x8000000000000000) ("double" 1)
+             ("double" #x7fefffffffffffff) ("double" #x7ff0000000000000)
+             ("double" #xfff0000000000000) ("double" #x7ff8000000000000)
+             ("double" #xfff8000012345678) ("double" #x7ff0000000000001)))
+  (let* ((size (if (string= type "float") 32 64))
+         (schema (format nil "~S" type))
+         (octets (binary-protocol:pack-integer bits (/ size 8) :endian :little))
+         (value (decode octets :schema schema)))
+    (ok (typep value (if (= size 32) 'single-float 'double-float)))
+    (ok (= bits (binary-protocol:float-bits value size)) "the value")
+    (ok (equalp octets (encode value :schema schema)) "the bytes again")))
+
+(deftest float-of-other-reals
+  (flet ((bits (value type size)
+           (binary-protocol:unpack-integer (encode value :schema (format nil "~S" type))
+                                           (/ size 8) :endian :little)))
+    (ok (= #x3dcccccd (bits 0.1d0 "float" 32)) "a double is rounded to a float")
+    (ok (= #x3f000000 (bits 1/2 "float" 32)))
+    (ok (= #x3ff0000000000000 (bits 1 "double" 64)))
+    (dolist (case (list '(1d39 "float" 32) (list (expt 10 39) "float" 32)
+                        (list (expt 10 400) "double" 64)))
+      (ok (signals (apply #'bits case) 'avro-encode-error)
+          (format nil "~A too large" (second case))))))
