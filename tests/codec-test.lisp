@@ -187,3 +187,26 @@
                         (list (expt 10 400) "double" 64)))
       (ok (signals (apply #'bits case) 'avro-encode-error)
           (format nil "~A too large" (second case))))))
+
+;;; #22: UTF-8 on every implementation, past U+FFFF too.
+(deftest-parametrize text-bytes
+    ((code-points octets)
+     ('(#x41) '(#x41))
+     ('(#xE9) '(#xC3 #xA9))
+     ('(#x20AC) '(#xE2 #x82 #xAC))
+     ('(#x10151) '(#xF0 #x90 #x85 #x91))
+     ('(#x1F600 #x61 #x10FFFF) '(#xF0 #x9F #x98 #x80 #x61 #xF4 #x8F #xBF #xBF)))
+  (let* ((string (format nil "~{~A~}" (mapcar #'encoding-protocol:code-point-string code-points)))
+         (text (apply #'%octets octets))
+         (written (apply #'%octets (* 2 (length octets)) octets)))
+    (dolist (schema '("\"string\"" "\"bytes\""))
+      (ok (equalp written (encode-to-octets string :schema schema)) schema))
+    (ok (equal string (decode-octets written :schema "\"string\"")))
+    (ok (equal string (decode-octets written :schema "\"bytes\"" :reader-schema "\"string\"")))
+    (ok (equalp text (decode-octets written :schema "\"string\"" :reader-schema "\"bytes\"")))))
+
+(deftest bad-text
+  (ok (signals (decode-octets (%octets 4 #x61 #xFF) :schema "\"string\"") 'avro-decode-error))
+  (ok (signals (encode-to-octets (string (code-char #xD800)) :schema "\"string\"")
+               'avro-encode-error)
+      "half a surrogate pair is no text"))
